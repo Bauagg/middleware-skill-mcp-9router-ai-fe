@@ -14,7 +14,7 @@ import {
 } from '@mui/material'
 import { Bot, LogOut, ShieldCheck } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
-import { navSectionsFor } from '@/config/navigation'
+import { navSectionsFor, profileNavItem } from '@/config/navigation'
 import { useAuthStore } from '@/stores/authStore'
 
 interface SidebarProps {
@@ -103,25 +103,33 @@ export function Sidebar({ onNavigate }: SidebarProps) {
 
       <Divider />
 
-      <Box className="flex items-center gap-3 px-4 py-3">
-        <Avatar sx={{ width: 34, height: 34, bgcolor: 'secondary.main', fontSize: 14 }}>
-          {user?.email.charAt(0).toUpperCase() ?? '?'}
-        </Avatar>
-        <Box className="min-w-0 flex-1">
-          <Typography noWrap sx={{ fontSize: 14, fontWeight: 600 }} title={user?.email}>
-            {user?.email.split('@')[0] ?? 'Tamu'}
-          </Typography>
-          <div className="flex items-center gap-1.5">
-            {user?.role === 'admin' ? (
-              <Chip size="small" color="primary" icon={<ShieldCheck size={12} />} label="Admin" sx={{ height: 18, fontSize: 11 }} />
-            ) : (
-              <Chip size="small" variant="outlined" label="User" sx={{ height: 18, fontSize: 11 }} />
-            )}
-            <Typography noWrap variant="caption" sx={{ color: 'text.secondary' }}>
-              {user?.email}
+      <Box className="flex items-center gap-1 px-2 py-2">
+        <ListItemButton
+          component={NavLink}
+          to={profileNavItem.path}
+          onClick={onNavigate}
+          title="Lihat profil dan User ID"
+          sx={{ borderRadius: 2, gap: 1.5, px: 1.5, minWidth: 0, '&.active': { bgcolor: 'action.selected' } }}
+        >
+          <Avatar sx={{ width: 34, height: 34, bgcolor: 'secondary.main', fontSize: 14 }}>
+            {user?.email.charAt(0).toUpperCase() ?? '?'}
+          </Avatar>
+          <Box className="min-w-0 flex-1">
+            <Typography noWrap sx={{ fontSize: 14, fontWeight: 600 }} title={user?.email}>
+              {user?.email.split('@')[0] ?? 'Tamu'}
             </Typography>
-          </div>
-        </Box>
+            <div className="flex items-center gap-1.5">
+              {user?.role === 'admin' ? (
+                <Chip size="small" color="primary" icon={<ShieldCheck size={12} />} label="Admin" sx={{ height: 18, fontSize: 11 }} />
+              ) : (
+                <Chip size="small" variant="outlined" label="User" sx={{ height: 18, fontSize: 11 }} />
+              )}
+              <Typography noWrap variant="caption" sx={{ color: 'text.secondary' }}>
+                {user?.email}
+              </Typography>
+            </div>
+          </Box>
+        </ListItemButton>
         <Tooltip title="Keluar">
           <IconButton size="small" onClick={logout} aria-label="Keluar">
             <LogOut size={18} />

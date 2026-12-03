@@ -12,6 +12,7 @@ import {
   Plug,
   ShieldCheck,
   Sparkles,
+  UserRound,
   type LucideIcon,
 } from 'lucide-react'
 import type { Role } from '@/types/auth'
@@ -136,8 +137,16 @@ export const navSections: NavSection[] = [
 
 export const navItems = navSections.flatMap((section) => section.items)
 
+/** Opened from the account card at the bottom of the sidebar, not from the menu. */
+export const profileNavItem: NavItem = {
+  label: 'Profil',
+  path: '/profile',
+  icon: UserRound,
+  description: 'Email, role, dan User ID untuk menyambungkan aplikasi lain (mis. Luma).',
+}
+
 export function findNavItem(pathname: string): NavItem | undefined {
-  return navItems.find((item) =>
+  return [...navItems, profileNavItem].find((item) =>
     item.path === '/' ? pathname === '/' : pathname === item.path || pathname.startsWith(`${item.path}/`),
   )
 }

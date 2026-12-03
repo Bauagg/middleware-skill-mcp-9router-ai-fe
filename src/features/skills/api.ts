@@ -11,6 +11,12 @@ export interface Skill {
   has_short: boolean
   size_bytes: number
   updated_at: string
+  /** user_id of the uploader; admins only, empty when not recorded (older skills) */
+  owner?: string
+  /** uploaded by the viewer */
+  mine: boolean
+  /** admins can delete any skill, users only their own */
+  can_delete: boolean
   /** Present when SKILL.md could not be parsed. */
   error?: string
 }
@@ -142,6 +148,19 @@ export function useUploadSkill() {
       const res = await api.post<ApiResponse<SkillUploadResult>>('/skills/upload', form, { timeout: 120_000 })
       return res.data
     },
+    onSuccess: (res) => {
+      notify.success(res.message)
+      void qc.invalidateQueries({ queryKey: skillKeys.all })
+    },
+  })
+}
+
+/** Moves the skill to the server's trash; it stops being used in chat right away. */
+export function useDeleteSkill() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (name: string) =>
+      (await api.delete<ApiResponse<null>>(`/skills/${encodeURIComponent(name)}`)).data,
     onSuccess: (res) => {
       notify.success(res.message)
       void qc.invalidateQueries({ queryKey: skillKeys.all })

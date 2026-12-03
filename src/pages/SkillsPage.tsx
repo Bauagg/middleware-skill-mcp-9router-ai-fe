@@ -15,11 +15,12 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
-import { Download, Eye, FlaskConical, RefreshCw, Sparkles, TriangleAlert, Upload } from 'lucide-react'
+import { Download, Eye, FlaskConical, RefreshCw, Sparkles, Trash2, TriangleAlert, Upload } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { PageHeader } from '@/components/common/PageHeader'
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/States'
-import { downloadSkills, useSkills } from '@/features/skills/api'
+import { downloadSkills, useDeleteSkill, useSkills, type Skill } from '@/features/skills/api'
 import { SkillMatchTester } from '@/features/skills/SkillMatchTester'
 import { SkillPreviewDialog } from '@/features/skills/SkillPreviewDialog'
 import { SkillUploadDialog } from '@/features/skills/SkillUploadDialog'
@@ -35,6 +36,8 @@ export function SkillsPage() {
   const navigate = useNavigate()
   /** '' = all skills, a name = one skill, null = idle */
   const [exporting, setExporting] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<Skill | null>(null)
+  const remove = useDeleteSkill()
 
   const exportSkills = async (name?: string) => {
     setExporting(name ?? '')
@@ -120,6 +123,12 @@ export function SkillsPage() {
                       <Typography sx={{ fontWeight: 600 }} className="font-mono">
                         {s.name}
                       </Typography>
+                      {s.mine && <Chip size="small" color="primary" variant="outlined" label="Milikmu" />}
+                      {!s.mine && s.owner && (
+                        <Tooltip title="Dibuat oleh user ini">
+                          <Chip size="small" variant="outlined" label={s.owner} sx={{ maxWidth: 200 }} />
+                        </Tooltip>
+                      )}
                       {s.has_short && <Chip size="small" variant="outlined" label="SHORT.md" />}
                       {s.error && (
                         <Chip size="small" color="error" icon={<TriangleAlert size={14} />} label="Rusak" />
@@ -166,6 +175,13 @@ export function SkillsPage() {
                         </IconButton>
                       </span>
                     </Tooltip>
+                    {s.can_delete && (
+                      <Tooltip title="Hapus skill">
+                        <IconButton onClick={() => setDeleting(s)} color="error" aria-label={`Hapus ${s.name}`}>
+                          <Trash2 size={18} />
+                        </IconButton>
+                      </Tooltip>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -176,6 +192,21 @@ export function SkillsPage() {
 
       <SkillUploadDialog open={uploadOpen} onClose={() => setUploadOpen(false)} />
       <SkillPreviewDialog name={previewName} onClose={() => setPreviewName(null)} />
+      <ConfirmDialog
+        open={!!deleting}
+        title="Hapus skill?"
+        description={
+          <>
+            <b>{deleting?.name}</b> akan dihapus dan tidak dipakai lagi di chat semua user.
+            {deleting && !deleting.mine && <> Skill ini dibuat oleh user lain.</>} Download dulu bila ingin menyimpannya.
+          </>
+        }
+        confirmLabel="Hapus"
+        destructive
+        loading={remove.isPending}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => deleting && remove.mutate(deleting.name, { onSuccess: () => setDeleting(null) })}
+      />
     </div>
   )
 }
