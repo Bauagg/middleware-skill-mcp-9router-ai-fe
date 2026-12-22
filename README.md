@@ -43,12 +43,13 @@ proxy Vite saat development. Jadi satu image dipakai dev dan prod; tidak ada ala
 | Domain | https://middleware-ai-dev.athenastudio.my.id | https://middleware-ai.athenastudio.my.id |
 | Backend | `http://middleware-skill-ai-dev:4000` | `http://middleware-skill-ai:4000` |
 | Container | `middleware-skill-ai-fe-dev` | `middleware-skill-ai-fe` |
+| Port di VPS (127.0.0.1, cek kesehatan) | `4110` | `4120` |
 | Folder di VPS | secret `DEV_VPS_APP_DIR` | secret `PROD_VPS_APP_DIR` |
 
 Secret GitHub: `DEV_VPS_HOST`, `DEV_VPS_USER`, `DEV_VPS_SSH_KEY` (`DEV_VPS_PORT` opsional), `DEV_VPS_APP_DIR`,
 `PROD_VPS_APP_DIR`. Tidak ada rahasia di VPS: `.env` di folder itu ditulis workflow (nama project, tag image, container,
-`BACKEND_URL`). Container tidak membuka port di host (tidak bisa bentrok dengan aplikasi lain): Nginx Proxy Manager
-menjangkaunya lewat `proxy-net`, dan cek kesehatan saat deploy lewat `docker exec ... wget /healthz`.
+port, `BACKEND_URL`). Port hanya di 127.0.0.1 VPS untuk cek kesehatan saat deploy; Nginx Proxy Manager menjangkau
+container lewat `proxy-net` (port 80 di dalam container). Prod memakai 4120 karena 4010 sudah dipakai aplikasi lain.
 
 Nginx Proxy Manager → Proxy Host per domain: scheme `http`, Forward Hostname = nama container di atas, port `80`,
 Websockets Support **ON** (layar login akun AI lewat noVNC), SSL Let's Encrypt + Force SSL. Tab Advanced:

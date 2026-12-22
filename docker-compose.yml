@@ -6,6 +6,7 @@
 #   COMPOSE_PROJECT_NAME  nama project compose
 #   IMAGE_TAG             tag image GHCR (dev: sha-xxxxxxx, prod: v1.2.3)
 #   CONTAINER_PREFIX      nama container (dev: middleware-skill-ai-fe-dev, prod: middleware-skill-ai-fe)
+#   APP_PORT              port di 127.0.0.1 VPS untuk cek kesehatan (dev: 4110, prod: 4120)
 #   BACKEND_URL           backend environment itu di network proxy-net (dev: http://middleware-skill-ai-dev:4000)
 #
 # Laptop: `docker network create proxy-net` sekali, lalu `docker compose up -d --build`.
@@ -20,7 +21,10 @@ services:
     restart: unless-stopped
     environment:
       BACKEND_URL: ${BACKEND_URL:-http://middleware-skill-ai:4000}
-    # tanpa port di host: Nginx Proxy Manager menjangkau <container>:80 lewat proxy-net, cek kesehatan lewat docker exec
+    # hanya di 127.0.0.1 VPS, untuk cek kesehatan saat deploy; domain publik diteruskan Nginx Proxy Manager lewat
+    # proxy-net ke <container>:80
+    ports:
+      - "127.0.0.1:${APP_PORT:-4120}:80"
     mem_limit: 64m
     networks:
       - proxy-net

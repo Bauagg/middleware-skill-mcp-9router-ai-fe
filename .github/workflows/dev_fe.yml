@@ -36,6 +36,7 @@ env:
   IMAGE: ghcr.io/bauagg/middleware-skill-ai-fe
   COMPOSE_PROJECT_NAME: middleware-skill-ai-fe-dev
   CONTAINER_PREFIX: middleware-skill-ai-fe-dev
+  APP_PORT: "4110"
   BACKEND_URL: http://middleware-skill-ai-dev:4000
 
 jobs:
@@ -135,6 +136,7 @@ jobs:
           APP_DIR: ${{ secrets.DEV_VPS_APP_DIR }}
           COMPOSE_PROJECT_NAME: ${{ env.COMPOSE_PROJECT_NAME }}
           CONTAINER_PREFIX: ${{ env.CONTAINER_PREFIX }}
+          APP_PORT: ${{ env.APP_PORT }}
           BACKEND_URL: ${{ env.BACKEND_URL }}
         with:
           host: ${{ secrets.DEV_VPS_HOST }}
@@ -142,12 +144,12 @@ jobs:
           key: ${{ secrets.DEV_VPS_SSH_KEY }}
           port: ${{ secrets.DEV_VPS_PORT || 22 }}
           command_timeout: 10m
-          envs: IMAGE_TAG,GHCR_USER,GHCR_TOKEN,APP_DIR,COMPOSE_PROJECT_NAME,CONTAINER_PREFIX,BACKEND_URL
+          envs: IMAGE_TAG,GHCR_USER,GHCR_TOKEN,APP_DIR,COMPOSE_PROJECT_NAME,CONTAINER_PREFIX,APP_PORT,BACKEND_URL
           script: |
             set -e
             cd "$APP_DIR"
-            printf 'COMPOSE_PROJECT_NAME=%s\nIMAGE_TAG=%s\nCONTAINER_PREFIX=%s\nBACKEND_URL=%s\n' \
-              "$COMPOSE_PROJECT_NAME" "$IMAGE_TAG" "$CONTAINER_PREFIX" "$BACKEND_URL" > .env
+            printf 'COMPOSE_PROJECT_NAME=%s\nIMAGE_TAG=%s\nCONTAINER_PREFIX=%s\nAPP_PORT=%s\nBACKEND_URL=%s\n' \
+              "$COMPOSE_PROJECT_NAME" "$IMAGE_TAG" "$CONTAINER_PREFIX" "$APP_PORT" "$BACKEND_URL" > .env
             docker network inspect proxy-net >/dev/null 2>&1 || docker network create proxy-net
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
             docker compose pull
@@ -155,9 +157,8 @@ jobs:
             docker logout ghcr.io
             docker image prune -f
             for i in $(seq 1 30); do
-              # tanpa port di host: dicek dari dalam container
-              if docker exec "$CONTAINER_PREFIX" wget -qO- http://127.0.0.1/healthz >/dev/null 2>&1; then
-                echo "web sehat (container $CONTAINER_PREFIX)"
+              if curl -fsS "http://127.0.0.1:${APP_PORT}/healthz" >/dev/null 2>&1; then
+                echo "web sehat (http://127.0.0.1:${APP_PORT}/healthz)"
                 docker compose ps
                 exit 0
               fi
