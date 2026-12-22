@@ -1,0 +1,170 @@
+# CI/CD environment DEV (branch `main`) — web Middleware AI (Vite + React).
+# Domain: https://middleware-ai-dev.athenastudio.my.id (backend dev: middleware-skill-ai-dev di proxy-net)
+#
+#   Pull request ke main -> CI saja: lint + build + cek image bisa di-build. Tidak ada yang di-push/deploy.
+#   Push / merge ke main  -> CI, build image & push ke GHCR (tag dev + sha-xxxxxxx), deploy ke VPS lewat SSH,
+#                            lalu cek /healthz.
+#
+# Perubahan docs/ atau file .md saja tidak memicu build/deploy.
+#
+# Secrets (sama dengan repo backend karena VPS-nya sama; nilai folder berbeda):
+#   DEV_VPS_HOST, DEV_VPS_USER, DEV_VPS_SSH_KEY, DEV_VPS_PORT (opsional, default 22)
+#   DEV_VPS_APP_DIR   folder web dev di VPS (mis. /root/app/middleware-skill-ai-fe-dev); dibuat otomatis
+# Push/pull GHCR memakai GITHUB_TOKEN bawaan.
+
+name: Dev - Web CI/CD
+
+on:
+  push:
+    branches: ["main"]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  pull_request:
+    branches: ["main"]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  workflow_dispatch:
+
+# Push beruntun ke main -> run lama dibatalkan, hanya yang terbaru yang dideploy.
+concurrency:
+  group: dev-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/bauagg/middleware-skill-ai-fe
+  COMPOSE_PROJECT_NAME: middleware-skill-ai-fe-dev
+  CONTAINER_PREFIX: middleware-skill-ai-fe-dev
+  APP_PORT: "4110"
+  BACKEND_URL: http://middleware-skill-ai-dev:4000
+
+jobs:
+  check:
+    name: Lint & build
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run build
+      - id: tag
+        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+  image:
+    name: Image
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Login GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build & push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: |
+            ${{ env.IMAGE }}:dev
+            ${{ env.IMAGE }}:${{ needs.check.outputs.tag }}
+          # menautkan package GHCR ke repo ini, supaya GITHUB_TOKEN repo boleh menariknya saat deploy
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+  deploy:
+    name: Deploy dev
+    needs: [check, image]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: dev
+      url: https://middleware-ai-dev.athenastudio.my.id
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cek secret SSH
+        env:
+          SSH_KEY: ${{ secrets.DEV_VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.DEV_VPS_HOST }}
+          VPS_USER: ${{ secrets.DEV_VPS_USER }}
+          APP_DIR: ${{ secrets.DEV_VPS_APP_DIR }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ -n "$VPS_HOST" ] || fail "Secret DEV_VPS_HOST kosong / tidak ditemukan"
+          [ -n "$VPS_USER" ] || fail "Secret DEV_VPS_USER kosong / tidak ditemukan"
+          [ -n "$APP_DIR" ]  || fail "Secret DEV_VPS_APP_DIR kosong / tidak ditemukan"
+          [ -n "$SSH_KEY" ]  || fail "Secret DEV_VPS_SSH_KEY kosong / tidak ditemukan"
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > "$RUNNER_TEMP/deploy_key" && chmod 600 "$RUNNER_TEMP/deploy_key"
+          ssh-keygen -lf "$RUNNER_TEMP/deploy_key" || fail "DEV_VPS_SSH_KEY bukan private key yang valid"
+          rm -f "$RUNNER_TEMP/deploy_key"
+
+      - name: Kirim file compose ke VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.DEV_VPS_HOST }}
+          username: ${{ secrets.DEV_VPS_USER }}
+          key: ${{ secrets.DEV_VPS_SSH_KEY }}
+          port: ${{ secrets.DEV_VPS_PORT || 22 }}
+          source: docker-compose.yml
+          target: ${{ secrets.DEV_VPS_APP_DIR }}
+
+      - name: Pull image & restart web
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          IMAGE_TAG: ${{ needs.check.outputs.tag }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_DIR: ${{ secrets.DEV_VPS_APP_DIR }}
+          COMPOSE_PROJECT_NAME: ${{ env.COMPOSE_PROJECT_NAME }}
+          CONTAINER_PREFIX: ${{ env.CONTAINER_PREFIX }}
+          APP_PORT: ${{ env.APP_PORT }}
+          BACKEND_URL: ${{ env.BACKEND_URL }}
+        with:
+          host: ${{ secrets.DEV_VPS_HOST }}
+          username: ${{ secrets.DEV_VPS_USER }}
+          key: ${{ secrets.DEV_VPS_SSH_KEY }}
+          port: ${{ secrets.DEV_VPS_PORT || 22 }}
+          command_timeout: 10m
+          envs: IMAGE_TAG,GHCR_USER,GHCR_TOKEN,APP_DIR,COMPOSE_PROJECT_NAME,CONTAINER_PREFIX,APP_PORT,BACKEND_URL
+          script: |
+            set -e
+            cd "$APP_DIR"
+            printf 'COMPOSE_PROJECT_NAME=%s\nIMAGE_TAG=%s\nCONTAINER_PREFIX=%s\nAPP_PORT=%s\nBACKEND_URL=%s\n' \
+              "$COMPOSE_PROJECT_NAME" "$IMAGE_TAG" "$CONTAINER_PREFIX" "$APP_PORT" "$BACKEND_URL" > .env
+            docker network inspect proxy-net >/dev/null 2>&1 || docker network create proxy-net
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            docker compose pull
+            docker compose up -d --no-build --remove-orphans
+            docker logout ghcr.io
+            docker image prune -f
+            for i in $(seq 1 30); do
+              if curl -fsS "http://127.0.0.1:${APP_PORT}/healthz" >/dev/null 2>&1; then
+                echo "web sehat (http://127.0.0.1:${APP_PORT}/healthz)"
+                docker compose ps
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "web tidak menjawab /healthz dalam 1 menit"
+            docker compose ps
+            docker compose logs --tail 80 web
+            exit 1

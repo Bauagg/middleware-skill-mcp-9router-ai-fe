@@ -1,0 +1,40 @@
+# Web Middleware AI di VPS. Dijalankan CI/CD (.github/workflows/dev_fe.yml & prod_fe.yml), tanpa build:
+#   docker compose pull && docker compose up -d --no-build
+#
+# Dev & prod jalan berdampingan di 1 VPS (folder berbeda). Pembedanya di file `.env` di folder yang sama, ditulis
+# otomatis oleh CI/CD saat deploy (tidak ada rahasia: web ini tidak menyimpan apa pun):
+#   COMPOSE_PROJECT_NAME  nama project compose
+#   IMAGE_TAG             tag image GHCR (dev: sha-xxxxxxx, prod: v1.2.3)
+#   CONTAINER_PREFIX      nama container (dev: middleware-skill-ai-fe-dev, prod: middleware-skill-ai-fe)
+#   APP_PORT              port di 127.0.0.1 VPS untuk cek kesehatan (dev: 4110, prod: 4010)
+#   BACKEND_URL           backend environment itu di network proxy-net (dev: http://middleware-skill-ai-dev:4000)
+#
+# Laptop: `docker network create proxy-net` sekali, lalu `docker compose up -d --build`.
+
+name: middleware-skill-ai-fe
+
+services:
+  web:
+    build: .
+    image: ghcr.io/bauagg/middleware-skill-ai-fe:${IMAGE_TAG:-dev}
+    container_name: ${CONTAINER_PREFIX:-middleware-skill-ai-fe}
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: ${BACKEND_URL:-http://middleware-skill-ai:4000}
+    # hanya untuk cek kesehatan dari VPS; domain publik diteruskan Nginx Proxy Manager lewat proxy-net ke <container>:80
+    ports:
+      - "127.0.0.1:${APP_PORT:-4010}:80"
+    mem_limit: 64m
+    networks:
+      - proxy-net
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  # Nginx Proxy Manager dan backend middleware ada di network ini
+  proxy-net:
+    name: proxy-net
+    external: true
