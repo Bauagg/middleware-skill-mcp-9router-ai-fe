@@ -92,6 +92,12 @@ jobs:
     needs: [check, image]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    # dev & prod di VPS yang sama: deploy-nya antre satu per satu. Kalau berbarengan, `docker image prune` milik
+    # satu deploy menghapus lease containerd yang sedang dipakai `docker compose pull` deploy lain
+    # ("lease does not exist: not found").
+    concurrency:
+      group: vps-deploy-middleware-skill-ai-fe
+      cancel-in-progress: false
     environment:
       name: dev
       url: https://middleware-ai-dev.athenastudio.my.id
@@ -152,7 +158,11 @@ jobs:
               "$COMPOSE_PROJECT_NAME" "$IMAGE_TAG" "$CONTAINER_PREFIX" "$APP_PORT" "$BACKEND_URL" > .env
             docker network inspect proxy-net >/dev/null 2>&1 || docker network create proxy-net
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-            docker compose pull
+            for i in 1 2 3; do
+              docker compose pull && break
+              [ "$i" = 3 ] && exit 1
+              echo "pull gagal, coba lagi ($i/3)"; sleep 10
+            done
             docker compose up -d --no-build --remove-orphans
             docker logout ghcr.io
             docker image prune -f
