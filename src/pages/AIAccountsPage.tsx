@@ -39,7 +39,6 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/common/States
 import { AccountDialog } from '@/features/ai-accounts/AccountDialog'
 import {
   activeCooldown,
-  isGeminiAPI,
   useAIAccounts,
   useAIDrivers,
   useAIProviders,
@@ -56,6 +55,7 @@ import {
   type AIDriver,
   type AIProvider,
 } from '@/features/ai-accounts/api'
+import { keyGuide } from '@/features/ai-accounts/keyGuides'
 import { LoginDialog } from '@/features/ai-accounts/LoginDialog'
 import { ProviderDialog } from '@/features/ai-accounts/ProviderDialog'
 import { formatDateTime, formatNumber } from '@/lib/format'
@@ -98,7 +98,7 @@ export function AIAccountsPage() {
         description={
           isAdmin
             ? 'Akun AI milik semua user dan provider yang bisa mereka hubungkan. Gambar dan video setiap user hanya memakai akun miliknya sendiri.'
-            : 'Hubungkan akun AI-mu (mis. Gemini, ChatGPT): gambar dan video yang kamu minta di chat memakai kuota akun ini. Akunmu tidak dipakai user lain.'
+            : 'Hubungkan akun AI-mu (mis. Gemini, ChatGPT, Claude): gambar dan video yang kamu minta di chat memakai kuota akun ini. Akunmu tidak dipakai user lain.'
         }
         actions={
           <Button variant="outlined" color="inherit" startIcon={<RefreshCw size={16} />} onClick={refetch} disabled={fetching}>
@@ -193,7 +193,7 @@ function AccountsTab({
                 Belum ada akun {p.name}.
               </Typography>
             ) : (
-              <div className="grid gap-4 xl:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                 {list.map((a) => {
                   // order is per owner: an admin sees several users' accounts here
                   const mine = list.filter((x) => x.user_id === a.user_id)
@@ -292,7 +292,7 @@ function ProviderSection({
   children: React.ReactNode
 }) {
   const d = p.driver_info
-  const gemini = d.auth === 'api_key' && isGeminiAPI(p)
+  const guide = keyGuide(p)
   return (
     <Paper variant="outlined" component="section" className="flex flex-col gap-4 p-4 sm:p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
@@ -322,14 +322,14 @@ function ProviderSection({
             </>
           ) : (
             <Button variant="contained" startIcon={<Plus size={16} />} onClick={onPaste}>
-              {gemini ? 'Hubungkan dengan API key' : 'Tambah API key'}
+              {guide ? 'Hubungkan dengan API key' : 'Tambah API key'}
             </Button>
           )}
         </div>
       </div>
-      {gemini && (
+      {guide && (
         <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.6 }}>
-          Cara resmi dan paling stabil: cukup tempel API key gratis dari Google AI Studio.
+          {guide.summary} {guide.cost}
         </Typography>
       )}
       {d.auth === 'browser' && !loginAvailable && !allowCookies && (
@@ -381,6 +381,8 @@ function AccountCard({
   const videoCd = activeCooldown(a.video_cooldown_until)
   const checking = check.isPending
   const browser = p.driver_info.auth === 'browser'
+  // an API key has no sign-in to repeat
+  const statusLabel = !browser && a.status === 'needs_login' ? 'Key ditolak' : meta.label
 
   return (
     <Paper variant="outlined" className="flex flex-col gap-3 p-4" sx={{ opacity: a.enabled ? 1 : 0.65 }}>
@@ -410,9 +412,10 @@ function AccountCard({
               {browser ? `${a.cookie_count} cookie` : 'API key'} · ditambahkan {formatDateTime(a.created_at)}
             </Typography>
             <OwnerChip userId={a.user_id} />
+            {/* under the name, not beside it: next to the switch it pushes the card off a phone screen */}
+            <Chip size="small" color={meta.color} icon={<Icon size={14} />} label={statusLabel} />
           </div>
         </div>
-        <Chip size="small" color={meta.color} icon={<Icon size={14} />} label={meta.label} />
         <Tooltip title={a.enabled ? 'Matikan (tidak dipakai)' : 'Nyalakan'}>
           <Switch
             size="small"
@@ -426,7 +429,7 @@ function AccountCard({
 
       <div className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
         {p.driver_info.text && <Stat label="Chat dijawab" value={formatNumber(a.chats)} />}
-        <Stat label="Gambar dibuat" value={formatNumber(a.images)} />
+        {p.driver_info.image && <Stat label="Gambar dibuat" value={formatNumber(a.images)} />}
         {p.driver_info.video && <Stat label="Video dibuat" value={formatNumber(a.videos)} />}
         <Stat label="Terakhir dipakai" value={formatDateTime(a.last_used_at)} />
         <Stat label="Terakhir dicek" value={formatDateTime(a.last_checked_at)} />
@@ -473,7 +476,7 @@ function AccountCard({
           disabled={checking}
           onClick={() => check.mutate(a.id)}
         >
-          {checking ? 'Mengecek…' : 'Cek sesi'}
+          {checking ? 'Mengecek…' : browser ? 'Cek sesi' : 'Cek key'}
         </Button>
         {browser && loginAvailable && (
           <Button
