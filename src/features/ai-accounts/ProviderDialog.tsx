@@ -146,14 +146,17 @@ export function ProviderDialog({ open, drivers, provider, onClose }: Props) {
               helperText="Menjawab chat saat 9Router user habis/error. Kosongkan bila tidak dipakai untuk chat."
               slotProps={{ htmlInput: { spellCheck: false } }}
             />
-            <TextField
-              label="Model gambar"
-              placeholder="mis. grok-2-image, gpt-image-1, dall-e-3"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              helperText="Kosongkan bila tidak dipakai untuk gambar. Isi minimal salah satu model."
-              slotProps={{ htmlInput: { spellCheck: false } }}
-            />
+            {/* Claude answers text only: a model filled here would never be used */}
+            {d.image && (
+              <TextField
+                label="Model gambar"
+                placeholder="mis. grok-2-image, gpt-image-1, dall-e-3"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                helperText="Kosongkan bila tidak dipakai untuk gambar. Isi minimal salah satu model."
+                slotProps={{ htmlInput: { spellCheck: false } }}
+              />
+            )}
           </>
         )}
         {d?.auth === 'browser' && (

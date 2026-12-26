@@ -18,13 +18,13 @@ import { ExternalLink, Eye, EyeOff } from 'lucide-react'
 import { getErrorMessage } from '@/lib/axios'
 import {
   hasSessionCookie,
-  isGeminiAPI,
   sessionCookieLabel,
   useCreateAIAccount,
   useUpdateAIAccount,
   type AIAccount,
   type AIProvider,
 } from './api'
+import { keyGuide } from './keyGuides'
 
 interface Props {
   open: boolean
@@ -33,9 +33,6 @@ interface Props {
   account: AIAccount | null
   onClose: () => void
 }
-
-/** Where Google AI Studio issues Gemini API keys. */
-const AI_STUDIO_KEY_URL = 'https://aistudio.google.com/apikey'
 
 /** One numbered step of the how-to, readable at phone width. */
 function Step({ n, children }: { n: number; children: React.ReactNode }) {
@@ -83,7 +80,8 @@ export function AccountDialog({ open, provider, account, onClose }: Props) {
   if (!provider) return null
   const d = provider.driver_info
   const apiKey = d.auth === 'api_key'
-  const gemini = apiKey && isGeminiAPI(provider)
+  const guide = keyGuide(provider)
+  const submitLabel = account ? 'Simpan & cek' : apiKey ? 'Hubungkan' : 'Tambah & cek'
   const site = d.cookie_domains?.[0] ?? provider.name
   const cookieMissing = !apiKey && secret !== '' && !hasSessionCookie(d, secret)
 
@@ -115,22 +113,23 @@ export function AccountDialog({ open, provider, account, onClose }: Props) {
           <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1.5 }}>
             {apiKey ? 'Cara mendapatkan API key' : 'Cara mengambil cookie'}
           </Typography>
-          {gemini ? (
+          {guide ? (
             <ol className="flex flex-col gap-3">
-              <Step n={1}>
-                Buka <b>Google AI Studio</b> dan login dengan akun Google-mu.
+              {guide.steps.map((step, i) => (
+                <Step key={step} n={i + 1}>
+                  {step}
+                </Step>
+              ))}
+              <Step n={guide.steps.length + 1}>
+                Tempel key-nya di kolom di bawah, lalu tekan <b>{submitLabel}</b>.
               </Step>
-              <Step n={2}>
-                Klik <b>Create API key</b>, lalu salin key yang muncul.
-              </Step>
-              <Step n={3}>Tempel key-nya di kolom di bawah, lalu tekan <b>Hubungkan</b>.</Step>
             </ol>
           ) : apiKey ? (
             <ol className="flex flex-col gap-3">
               <Step n={1}>
                 Buka dashboard <b>{provider.name}</b> dan buat API key.
               </Step>
-              <Step n={2}>Tempel key-nya di kolom di bawah, lalu tekan <b>Hubungkan</b>.</Step>
+              <Step n={2}>Tempel key-nya di kolom di bawah, lalu tekan <b>{submitLabel}</b>.</Step>
             </ol>
           ) : (
             <ol className="flex flex-col gap-3">
@@ -148,9 +147,9 @@ export function AccountDialog({ open, provider, account, onClose }: Props) {
               </Step>
             </ol>
           )}
-          {gemini && (
+          {guide && (
             <Button
-              href={AI_STUDIO_KEY_URL}
+              href={guide.url}
               target="_blank"
               rel="noopener noreferrer"
               variant="outlined"
@@ -159,14 +158,14 @@ export function AccountDialog({ open, provider, account, onClose }: Props) {
               fullWidth={phone}
               sx={{ mt: 2 }}
             >
-              Buka Google AI Studio
+              {guide.linkLabel}
             </Button>
           )}
         </div>
 
         <TextField
           label={apiKey ? 'API key' : `Cookie ${site}`}
-          placeholder={gemini ? 'AIza...' : apiKey ? 'sk-...' : `${sessionCookieLabel(d)}=...; ...`}
+          placeholder={apiKey ? (guide?.placeholder ?? 'sk-...') : `${sessionCookieLabel(d)}=...; ...`}
           type={apiKey && !reveal ? 'password' : 'text'}
           value={secret}
           onChange={(e) => setSecret(e.target.value)}
@@ -233,13 +232,14 @@ export function AccountDialog({ open, provider, account, onClose }: Props) {
                 Chat (saat 9Router-mu habis) memakai <code>{provider.chat_model}</code>.{' '}
               </>
             )}
-            Biayanya mengikuti kuota/tagihan API akunmu.
+            {guide?.cost ?? 'Biayanya mengikuti kuota/tagihan API akunmu.'}
           </Typography>
         )}
 
         {error && <Alert severity="error">{getErrorMessage(error)}</Alert>}
       </DialogContent>
       <DialogActions
+        disableSpacing
         sx={{ px: 3, pb: 3, pt: 1, gap: 1, flexDirection: phone ? 'column-reverse' : 'row', alignItems: 'stretch' }}
       >
         <Button onClick={onClose} color="inherit" size="large" disabled={pending} fullWidth={phone}>
@@ -254,7 +254,7 @@ export function AccountDialog({ open, provider, account, onClose }: Props) {
           startIcon={pending ? <CircularProgress size={18} color="inherit" /> : undefined}
           sx={{ minWidth: 160 }}
         >
-          {pending ? 'Mengecek…' : account ? 'Simpan & cek' : apiKey ? 'Hubungkan' : 'Tambah & cek'}
+          {pending ? 'Mengecek…' : submitLabel}
         </Button>
       </DialogActions>
     </Dialog>
